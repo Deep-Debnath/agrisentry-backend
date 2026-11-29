@@ -13,19 +13,29 @@ def answer_question(
 ):
 
     # 1. Retrieve relevant agricultural information
-    results = retrieve_knowledge(question, top_k=3)
-
-    if not results:
-        return "I couldn't find relevant information in my agricultural knowledge base."
+    retrieval_query = f"""
+    Crop: {crop or "Not provided"}
+    Location: {location or "Not provided"}
+    Farmer's question: {question}
+    """
+    
+    results = retrieve_knowledge(retrieval_query, top_k=3)
 
     # 2. Prepare retrieved information for Gemini
     context = ""
 
-    for i, result in enumerate(results, start=1):
-        context += (
-            f"\nSource {i} (PDF page {result['page']}):\n"
-            f"{result['text']}\n"
+    if not results:
+        context = (
+            "No relevant agricultural documents were retrieved. "
+            "Use your general agricultural knowledge cautiously "
+            "and clearly communicate uncertainty."
         )
+    else:
+        for i, result in enumerate(results, start=1):
+            context += (
+                f"\nSource {i} (PDF page {result['page']}):\n"
+                f"{result['text']}\n"
+            )
 
     # 3. Create instructions for Gemini
     prompt = f"""
@@ -89,6 +99,14 @@ INSTRUCTIONS:
 12. Use the retrieved information as reference material.
     Mention the relevant PDF page numbers.
 
+13. If no agricultural documents were retrieved,
+    do not invent PDF page references or claim that
+    your answer is supported by the knowledge base.
+
+14. When analysing an image, describe only visible
+    symptoms. Do not assume the image alone confirms
+    a particular disease.
+
 Provide your answer in this structure:
 
 POSSIBLE CAUSES:
@@ -106,16 +124,16 @@ Ask useful questions if more information is needed.
 
     # 4. Prepare Gemini input
     contents = [prompt]
-    
+
     # Attach crop image if available
     if image_data:
         image_part = types.Part.from_bytes(
             data=image_data,
             mime_type=image_content_type
         )
-    
+
         contents.append(image_part)
-    
+
     # 5. Ask Gemini to generate an answer
     response = client.models.generate_content(
         model="gemini-3.5-flash-lite",
@@ -125,5 +143,5 @@ Ask useful questions if more information is needed.
             max_output_tokens=700
         )
     )
-    
+
     return response.text
